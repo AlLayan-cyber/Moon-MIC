@@ -65,4 +65,7 @@ echo
 echo "== done"
 echo "   VST3: $VST3"
 echo "   AU:   $AU"
-[[ $INSTALL -eq 0 ]] && echo "   (run with --install to copy them to ~/Library/Audio/Plug-Ins and run auval)"
+if [[ $INSTALL -eq 0 ]]; then
+    echo "   (run with --install to copy them to ~/Library/Audio/Plug-Ins and run auval)"
+fi
+exit 0
