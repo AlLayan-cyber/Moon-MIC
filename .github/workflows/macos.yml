@@ -19,7 +19,16 @@ jobs:
           key: juce-9.0.4
 
       - name: Build, test, install, auval
-        run: bash mac/build_mac.sh --install
+        run: |
+          set -o pipefail
+          bash mac/build_mac.sh --install 2>&1 | tee build.log
+
+      # Job logs need a GitHub login to read; annotations are public. On failure, surface the errors as annotations.
+      - name: Report errors
+        if: failure()
+        run: |
+          grep -n -E "error:|Error |FAIL|fatal|not found|Abort|Segmentation" build.log | head -40 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
+          tail -25 build.log | while IFS= read -r l; do echo "::warning::${l:0:900}"; done
 
       - name: Package
         run: |
