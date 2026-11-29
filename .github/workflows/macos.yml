@@ -29,10 +29,17 @@ jobs:
         run: |
           grep -n -E "error:|Error |FAIL|fatal|not found|Abort|Segmentation" build.log | head -40 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
           # whole tail in ONE annotation (newlines encoded), plus the newest macOS crash report if any
-          printf '::error title=build.log tail::%s\n' "$(tail -120 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          # tail in a few compact annotations (one annotation holds ~3 KB), newlines encoded as %0A
+          tail -60 build.log | cut -c1-140 | sed 's/%/%25/g' > tail.txt
+          for part in 1 2 3; do
+            chunk=$(sed -n "$(( (part-1)*20 + 1 )),$(( part*20 ))p" tail.txt | awk '{printf "%s%%0A", $0}')
+            [ -n "$chunk" ] && echo "::notice title=build.log tail part $part::$chunk"
+          done
           crash=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips /Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
           if [ -n "$crash" ]; then
-            printf '::error title=crash report %s::%s\n' "$(basename "$crash")" "$(head -c 6000 "$crash" | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::notice title=crash report::$(basename "$crash")"
+            grep -m 25 -E '"(exception|type|signal|termination|faultingThread)"|symbol' "$crash" | cut -c1-140 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=crash details::/'
+            echo
           fi
 
       - name: Package
