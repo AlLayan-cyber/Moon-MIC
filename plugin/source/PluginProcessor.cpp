@@ -183,6 +183,7 @@ void MoonMicProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     convolution.reset();
     gain.reset (sampleRate, 0.05);
     gain.setCurrentAndTargetValue (1.0f);
+    preparedBlockSize = samplesPerBlock;
     electronics.prepare (sampleRate, samplesPerBlock, (int) spec.numChannels);
     dryBuffer.setSize ((int) spec.numChannels, juce::jmax (1, samplesPerBlock), false, true, true);
     wetMix.reset (sampleRate, 0.02);
@@ -221,6 +222,25 @@ void MoonMicProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (! libraryOk || ! prepared)
         return;
 
+    // Blocks larger than announced in prepareToPlay (some hosts, auval) are processed in chunks: the
+    // convolution, the oversampler and the bypass buffer are all sized for the prepared block.
+    const int total = buffer.getNumSamples();
+    const int maxBlock = juce::jmax (1, preparedBlockSize);
+    if (total <= maxBlock)
+    {
+        processChunk (buffer);
+        return;
+    }
+    for (int start = 0; start < total; start += maxBlock)
+    {
+        juce::AudioBuffer<float> sub (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), start,
+                                      juce::jmin (maxBlock, total - start));
+        processChunk (sub);
+    }
+}
+
+void MoonMicProcessor::processChunk (juce::AudioBuffer<float>& buffer)
+{
     if (pendingAvailable.load())
     {
         const juce::SpinLock::ScopedTryLockType tl (pendingLock);

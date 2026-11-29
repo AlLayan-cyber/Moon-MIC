@@ -88,6 +88,8 @@ private:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout (const ModelLibrary&);
     void designIfNeeded();   // background thread only
+    void processChunk (juce::AudioBuffer<float>&);   // at most preparedBlockSize samples
+    int preparedBlockSize = 0;
 
     // Order matters: libraryOk/libraryError are written while 'library' is constructed.
     bool libraryOk = false;
