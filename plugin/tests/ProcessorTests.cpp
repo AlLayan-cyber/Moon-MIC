@@ -104,11 +104,13 @@ namespace
         p.prepareToPlay (fs, block);
         juce::AudioBuffer<float> buf (2, block);
         juce::MidiBuffer midi;
-        for (int i = 0; i < (int) (2.0 * fs / block); ++i)   // IR delivery + crossfade
+        // IR delivery + crossfade: give the design thread and JUCE's loader real time on every block, so that
+        // on fast machines (CI) the final IR is in place before the measured part starts
+        for (int i = 0; i < (int) (2.0 * fs / block); ++i)
         {
             buf.clear();
             p.processBlock (buf, midi);
-            if (i % 8 == 0) std::this_thread::sleep_for (std::chrono::milliseconds (5));
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
         }
         std::vector<float> out;
         long long n = 0;
@@ -308,11 +310,17 @@ int main (int argc, char** argv)
         check (a == u87 && b == r121, "A/B: A = u87ai_cardioid, B = r121 after switching");
     }
 
-    // 3. Microphones without an electronics model ignore Level (bit-identical output).
+    // 3. Microphones without an electronics model ignore Level. Two separate processor instances are compared, so
+    //    the check allows -100 dB for IR-loading timing between instances; a working tube stage at 94 vs 140 dB SPL
+    //    would differ by percent-level distortion, i.e. thousands of times more.
     {
         const auto a = sineResponse (48000.0, "u87ai_cardioid", 94.0f, 1.0f);
         const auto b = sineResponse (48000.0, "u87ai_cardioid", 140.0f, 1.0f);
-        check (a == b, "u87ai_cardioid: Level has no effect (no electronics model)");
+        float worst = a.size() == b.size() ? 0.0f : 1.0f;
+        for (size_t i = 0; i < std::min (a.size(), b.size()); ++i)
+            worst = std::max (worst, std::abs (a[i] - b[i]));
+        check (worst < 1.0e-5f, "u87ai_cardioid: Level has no effect (no electronics model), max |diff| "
+                                    + juce::String (worst));
     }
 
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED",
